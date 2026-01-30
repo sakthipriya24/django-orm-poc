@@ -1,10 +1,30 @@
-from core.models import User, Profile, Group
-from django.http import JsonResponse
-from django.db.models import Q, Avg, Sum, Min, Max, Count, F, Case, When, Value, BooleanField, CharField, ExpressionWrapper, Exists, OuterRef, IntegerField, Subquery, Prefetch
-from django.db import transaction
-from django.db.utils import IntegrityError
-from django.db import connection
+from django.db import connection, transaction
+from django.db.models import (
+    Avg,
+    BooleanField,
+    Case,
+    CharField,
+    Count,
+    Exists,
+    ExpressionWrapper,
+    F,
+    IntegerField,
+    Max,
+    Min,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Lower
+from django.db.utils import IntegrityError
+from django.http import JsonResponse
+
+from core.models import Group, Profile, User
+
 
 def django_orm():
     # --------------------------------------------------
@@ -13,27 +33,20 @@ def django_orm():
 
     try:
         User.objects.get_or_create(
-            email="sam@mail.com",
-            defaults={"name": "Sam", "age": 30}
+            email="sam@mail.com", defaults={"name": "Sam", "age": 30}
         )
     except IntegrityError:
         pass
 
     try:
-        u, _ = User.objects.get_or_create(
-            name="Raj",
-            defaults={"age": 28}
-        )
+        u, _ = User.objects.get_or_create(name="Raj", defaults={"age": 28})
     except IntegrityError:
         pass
 
     # Bulk create (safe for POC – duplicates ignored by DB rules)
     User.objects.bulk_create(
-        [
-            User(name="A", age=20),
-            User(name="B", age=22)
-        ],
-        ignore_conflicts=True # If a row violates a UNIQUE constraint → don’t crash, just skip it, works only with bulk_create
+        [User(name="A", age=20), User(name="B", age=22)],
+        ignore_conflicts=True,  # If a row violates a UNIQUE constraint → don’t crash, just skip it, works only with bulk_create
     )
 
     # --------------------------------------------------
@@ -73,7 +86,7 @@ def django_orm():
     contains_case_insensitive = User.objects.filter(name__icontains="sa")
     starts_with = User.objects.filter(name__startswith="Sa")
     ends_with = User.objects.filter(name__endswith="ya")
-    starts_with_ends_with_regex = User.objects.filter(name__regex=r'^S.*a$')
+    starts_with_ends_with_regex = User.objects.filter(name__regex=r"^S.*a$")
 
     # --------------------------------------------------
     # 5. UPDATE OPERATIONS
@@ -124,8 +137,10 @@ def django_orm():
 
     avg_age = User.objects.aggregate(Avg("age"))
     max_age = User.objects.aggregate(Max("age"))
-    count_users = User.objects.aggregate(Count("id"))   # aggregate - single result
-    grouped = User.objects.values("is_active").annotate(total=Count("id"))   # annotate - based on active - count - gropu by or multiple results
+    count_users = User.objects.aggregate(Count("id"))  # aggregate - single result
+    grouped = User.objects.values("is_active").annotate(
+        total=Count("id")
+    )  # annotate - based on active - count - gropu by or multiple results
 
     # --------------------------------------------------
     # 11. F EXPRESSIONS
@@ -139,11 +154,7 @@ def django_orm():
 
     try:
         with transaction.atomic():  # either all worked or nothing even one line fails
-            User.objects.create(
-                name="SamTx",
-                age=30,
-                email="sam_tx@mail.com"
-            )
+            User.objects.create(name="SamTx", age=30, email="sam_tx@mail.com")
     except IntegrityError:
         pass
 
@@ -151,9 +162,7 @@ def django_orm():
     # 13. RAW SQL
     # --------------------------------------------------
 
-    raw_users = User.objects.raw(
-        "SELECT * FROM core_user WHERE age > %s", [25]
-    )
+    raw_users = User.objects.raw("SELECT * FROM core_user WHERE age > %s", [25])
 
     # ORM → SQL
     print(User.objects.filter(age__gt=25).query)
@@ -163,8 +172,9 @@ def django_orm():
             "success": True,
             "count": total_count,
         },
-        status=200
+        status=200,
     )
+
 
 def advanced_django_orm():
     # ------------------------------------
@@ -173,7 +183,7 @@ def advanced_django_orm():
     users = User.objects.select_related("profile")
 
     for user in users:
-        if user.profile is not None:   # safest check
+        if user.profile is not None:  # safest check
             print(user.profile.bio)
 
     # ------------------------------------
@@ -190,8 +200,7 @@ def advanced_django_orm():
     # get_or_create
     # ------------------------------------
     user_data, created = User.objects.get_or_create(
-        email="a@mail.com",
-        defaults={"name": "A", "age": 25}
+        email="a@mail.com", defaults={"name": "A", "age": 25}
     )
     print(user_data, created)
 
@@ -199,21 +208,20 @@ def advanced_django_orm():
     # update_or_create
     # ------------------------------------
     user_d, is_created = User.objects.update_or_create(
-        email="a@mail.com",
-        defaults={"name": "A", "age": 25}
+        email="a@mail.com", defaults={"name": "A", "age": 25}
     )
     print(user_d, is_created)
 
     # ------------------------------------
     # related_name
     # ------------------------------------
-    
+
     prof = Profile.objects.first()
     print(prof.profile_data)
-    
+
     groups = Group.objects.first()
     print(groups.groups_data.all())
-    
+
     # ------------------------------------
     # conditional annotation - case when
     # ------------------------------------
@@ -228,84 +236,82 @@ def advanced_django_orm():
     )
     for u in users:
         print(u.name, u.age_group)
-    
+
     # ------------------------------------
     # conditional boolean flag - expression wrapper
     # ------------------------------------
-    
+
     users1 = User.objects.annotate(
         is_contactable=ExpressionWrapper(
-            Q(email__isnull=False) | Q(phone__isnull=False),
-            output_field=BooleanField()
+            Q(email__isnull=False) | Q(phone__isnull=False), output_field=BooleanField()
         )
     )
     print(users1)
-    
+
     # ------------------------------------
     # conditional logic - Q filters
     # ------------------------------------
-    
-    users2 = User.active_users.active().filter(
-        Q(age__gte=18) | Q(groups__name="Admin")
-    ).distinct()
+
+    users2 = (
+        User.active_users.active()
+        .filter(Q(age__gte=18) | Q(groups__name="Admin"))
+        .distinct()
+    )
     print(users2)
-    
+
     # ------------------------------------
     # conditional logic across relationships
     # ------------------------------------
-    
-    users3 = User.objects.filter(profile__isnull=False) # with profile
-    users4 = User.objects.filter(profile__isnull=True) # without profile
+
+    users3 = User.objects.filter(profile__isnull=False)  # with profile
+    users4 = User.objects.filter(profile__isnull=True)  # without profile
 
     # ------------------------------------
     # conditional annotation based on related models - “For THIS row, plug its value into the inner query.”
     # ------------------------------------
-    
+
     admin_users = User.objects.annotate(
         is_admin=Exists(
             Group.objects.filter(  # based on inner query results will create a dynamic column in outer table
-                groups_data=OuterRef("pk"), # OuterRef lets a subquery refer to a field from the outer query row
-                name="Admin"
+                groups_data=OuterRef(
+                    "pk"
+                ),  # OuterRef lets a subquery refer to a field from the outer query row
+                name="Admin",
             )
         )
     )
     print(admin_users)
-    
+
     same_age_users = User.objects.annotate(
         has_age_twin=Exists(
             User.objects.filter(
-                age=OuterRef("age") # checks another user exists with the same age
+                age=OuterRef("age")  # checks another user exists with the same age
             ).exclude(pk=OuterRef("pk"))
         )
     )
     print(same_age_users)
-    
+
     # ------------------------------------
     # conditional update on database level
     # ------------------------------------
-    User.objects.filter(
-        Q(email__isnull=True),
-        Q(phone__isnull=True)
-    ).update(is_active=False)
-    
+    User.objects.filter(Q(email__isnull=True), Q(phone__isnull=True)).update(
+        is_active=False
+    )
+
     # ------------------------------------
     # conditional ordering - active users first
     # ------------------------------------
 
     users = User.objects.order_by(
-        Case(
-            When(is_active=True, then=0),
-            default=1,
-            output_field=IntegerField()
-        ),
-        "-created_at"
+        Case(When(is_active=True, then=0), default=1, output_field=IntegerField()),
+        "-created_at",
     )
     print(users)
-    
+
     # ------------------------------------
     # conditional aggregation
     # ------------------------------------
-    
+
     User.objects.aggregate(
         active_count=Count("id", filter=Q(is_active=True)),
         inactive_count=Count("id", filter=Q(is_active=False)),
@@ -314,30 +320,30 @@ def advanced_django_orm():
     # ------------------------------------
     # sub query
     # ------------------------------------
-    
-    latest_age = User.objects.filter(
-        id=OuterRef("pk") 
-    ).values("age")[:1]
 
-    latest_age_users = User.objects.annotate(latest_age=Subquery(latest_age)) # Subquery is needed when annotation is row-dependent and non-aggregated
+    latest_age = User.objects.filter(id=OuterRef("pk")).values("age")[:1]
+
+    latest_age_users = User.objects.annotate(
+        latest_age=Subquery(latest_age)
+    )  # Subquery is needed when annotation is row-dependent and non-aggregated
     print(latest_age_users)
-    
+
     # ------------------------------------
     # Prefetch - custom
     # ------------------------------------
-    User.objects.prefetch_related( # Just need all related objects
-        Prefetch(   # Filter related objects
+    User.objects.prefetch_related(  # Just need all related objects
+        Prefetch(  # Filter related objects
             "groups",
             queryset=Group.objects.filter(name="Admin"),
-            to_attr="admin_groups"
+            to_attr="admin_groups",
         )
     )
 
     # ------------------------------------
     # defer() / only() - query optimization - reduces memory & query cost
     # ------------------------------------
-    User.objects.only("id", "name")    # only fetch or load these fields
-    User.objects.defer("bio", "phone") # fetch everything except these fields
+    User.objects.only("id", "name")  # only fetch or load these fields
+    User.objects.defer("bio", "phone")  # fetch everything except these fields
 
     # ------------------------------------
     # select_for_update() - real transaction control
@@ -349,8 +355,7 @@ def advanced_django_orm():
 
     with transaction.atomic():
         user = (
-            User.objects
-            .select_for_update() # this lock rows - useful for financial and concurrency systems
+            User.objects.select_for_update()  # this lock rows - useful for financial and concurrency systems
             .filter(id=1)
             .first()
         )
@@ -360,13 +365,12 @@ def advanced_django_orm():
             user.save()
 
     # Database functions
-    User.objects.annotate(
-        lower_name=Lower("name")
-    )
-    
+    User.objects.annotate(lower_name=Lower("name"))
+
     # ------------------------------------
     # explain() - query plan analysis
     # ------------------------------------
     print(User.objects.filter(age__gt=25).explain())
-    
-advanced_django_orm()
+
+
+# advanced_django_orm()
